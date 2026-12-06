@@ -41,7 +41,12 @@ export function UpdatePrompt({ info, onClose }: { info: UpdateInfo; onClose(): v
     setState('error');
   };
 
-  const notes = info.notes.replace(/^#+\s*/gm, '').trim();
+  // Release notes are Markdown; show them as plain text.
+  const notes = info.notes
+    .replace(/^#+\s*/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .trim();
 
   return (
     <div className="scrim">
