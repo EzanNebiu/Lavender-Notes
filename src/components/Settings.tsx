@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, FolderOpen, Laptop, RefreshCw, Smartphone, X } from 'lucide-react';
-import type { DesktopSyncInfo } from '../lib/types';
+import type { DesktopSyncInfo, UpdateInfo } from '../lib/types';
 import { platform } from '../lib/platform';
 import { useStore } from '../lib/store';
 import { formatEdited } from '../lib/notes';
 import { ReminderStatus } from './Notifications';
+import { UpdateSettings } from './Updates';
 
-export default function Settings({ mobile, onClose }: { mobile: boolean; onClose(): void }) {
+export default function Settings({ mobile, onClose, onUpdate }: { mobile: boolean; onClose(): void; onUpdate(info: UpdateInfo): void }) {
   return (
     <div className={`settings ${mobile ? 'mobile' : ''}`}>
       <header className="settings-head">
@@ -24,7 +25,8 @@ export default function Settings({ mobile, onClose }: { mobile: boolean; onClose
           </>
         )}
         {platform === 'web' && <p className="muted">Browser preview. Sync works in the desktop and Android apps.</p>}
-        <p className="about">Lavender 1.1 · your notes stay on your phone and laptop only.</p>
+        {platform !== 'web' && <UpdateSettings onFound={onUpdate} />}
+        <p className="about">Lavender · your notes stay on your phone and laptop only.</p>
       </div>
     </div>
   );

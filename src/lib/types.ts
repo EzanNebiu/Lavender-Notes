@@ -59,6 +59,19 @@ export interface DesktopBridge {
   newCode(): Promise<DesktopSyncInfo>;
   setOpenAtLogin(on: boolean): Promise<DesktopSyncInfo>;
   openDataFolder(): Promise<void>;
+  version(): Promise<string>;
+  checkUpdate(): Promise<UpdateInfo | null>;
+  installUpdate(info: UpdateInfo): Promise<string>;
+  onUpdateProgress(cb: (pct: number) => void): () => void;
+}
+
+export interface UpdateInfo {
+  version: string;
+  notes: string;
+  url: string;
+  sha256: string | null;
+  size: number;
+  pageUrl: string;
 }
 
 declare global {

@@ -4,11 +4,13 @@ import { deleteNote, getState, purgeTrash, restoreNote, saveNote, trashNote, use
 import { checklistStats, isEmpty, newNote, nextOccurrence, formatEdited } from './lib/notes';
 import { platform, startPlatform } from './lib/platform';
 import { lockNow, touch } from './lib/lock';
-import type { Note, SyncState } from './lib/types';
+import type { Note, SyncState, UpdateInfo } from './lib/types';
 import NoteList, { type SortBy } from './components/NoteList';
 import NoteEditor from './components/NoteEditor';
 import Settings from './components/Settings';
 import { NotificationPrompt } from './components/Notifications';
+import { UpdatePrompt } from './components/Updates';
+import { autoCheckEnabled, checkForUpdate, updatesSupported } from './lib/updater';
 import { DecryptedNote, LockedCover, PasscodeDialog, lockNote, unlockNote, useUnlocked } from './components/Lock';
 
 type Filter = 'all' | 'pinned' | 'checklists' | 'reminders' | 'trash';
@@ -91,6 +93,21 @@ export default function App() {
     return () => window.removeEventListener('lavender:reminder-set', on);
   }, []);
   const [toast, setToast] = useState<{ text: string; undo?(): void } | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+
+  // Look for a new version on start and then daily (only if enabled); always ask before installing.
+  useEffect(() => {
+    if (!updatesSupported) return;
+    const run = () => {
+      if (autoCheckEnabled()) void checkForUpdate().then((u) => u && setUpdate(u)).catch(() => {});
+    };
+    const first = setTimeout(run, 8000);
+    const every = setInterval(run, 3 * 3_600_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, []);
   const fresh = useRef<string | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -330,6 +347,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {update && !passcode && !notifPrompt && <UpdatePrompt info={update} onClose={() => setUpdate(null)} />}
       {notifPrompt && !passcode && <NotificationPrompt force={notifPrompt === 'force'} onClose={closeNotif} />}
       {passcode && (
         <PasscodeDialog
@@ -435,7 +453,7 @@ export default function App() {
           </div>
         )}
         {view === 'editor' && editor}
-        {view === 'settings' && <Settings mobile onClose={() => setView('list')} />}
+        {view === 'settings' && <Settings mobile onClose={() => setView('list')} onUpdate={setUpdate} />}
         {overlays}
       </div>
     );
@@ -499,7 +517,7 @@ export default function App() {
       <main className="editor-col">
         <div className="drag editor-drag" />
         {view === 'settings' ? (
-          <Settings mobile={false} onClose={() => setView('editor')} />
+          <Settings mobile={false} onClose={() => setView('editor')} onUpdate={setUpdate} />
         ) : (
           editor ?? (
             <div className="placeholder">

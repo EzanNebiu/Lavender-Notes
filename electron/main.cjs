@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 const PORT = 47321;
 const DEV = !!process.env.LAVENDER_DEV;
@@ -414,6 +415,87 @@ ipcMain.handle('app:openAtLogin', (_e, on) => {
   return syncInfo();
 });
 ipcMain.handle('app:openDataFolder', () => shell.openPath(DATA_DIR));
+
+/* ---------------- updates (GitHub Releases) ---------------- */
+
+const REPO = 'EzanNebiu/Lavender-Notes';
+
+function compareVersions(a, b) {
+  const pa = String(a).replace(/^v/i, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** Asks GitHub for the latest release; returns it only if it is newer than this app. Sends nothing about you. */
+ipcMain.handle('update:check', async () => {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Lavender-Desktop' },
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const rel = await res.json();
+  const version = String(rel.tag_name || '').replace(/^v/i, '');
+  if (compareVersions(version, app.getVersion()) <= 0) return null;
+  const exe = (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name));
+  if (!exe) return null;
+  return {
+    version,
+    notes: String(rel.body || '').trim(),
+    url: exe.browser_download_url,
+    sha256: exe.digest || null,
+    size: exe.size,
+    pageUrl: rel.html_url,
+  };
+});
+
+ipcMain.handle('app:version', () => app.getVersion());
+
+/** Downloads the installer, verifies it, runs it silently and quits; the installer restarts Lavender. */
+ipcMain.handle('update:install', async (_e, info) => {
+  try {
+    const u = new URL(info.url);
+    if (u.protocol !== 'https:' || u.hostname !== 'github.com') return "Update link isn't from GitHub, so it wasn't downloaded.";
+    const res = await fetch(info.url, { headers: { 'User-Agent': 'Lavender-Desktop' } });
+    if (!res.ok || !res.body) return `Download failed (HTTP ${res.status}).`;
+    if (!res.url.startsWith('https:')) return 'Download was redirected to an insecure address.';
+    const dir = path.join(os.tmpdir(), 'lavender-update');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `Lavender-Setup-${String(info.version).replace(/[^\w.-]/g, '')}.exe`);
+    const hash = crypto.createHash('sha256');
+    const out = fs.createWriteStream(file);
+    let total = 0;
+    let lastPct = -1;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      hash.update(value);
+      total += value.length;
+      if (!out.write(value)) await new Promise((r) => out.once('drain', r));
+      const pct = info.size ? Math.floor((total / info.size) * 100) : -1;
+      if (pct !== lastPct) send('update:progress', (lastPct = pct));
+    }
+    await new Promise((r, j) => out.end((err) => (err ? j(err) : r())));
+    if (info.size && total !== info.size) return 'Download was incomplete. Try again.';
+    if (info.sha256 && hash.digest('hex').toLowerCase() !== String(info.sha256).replace(/^sha256:/, '').toLowerCase()) {
+      fs.rmSync(file, { force: true });
+      return "The download didn't match GitHub's checksum, so it wasn't installed.";
+    }
+    if (saveTimer) saveNow();
+    spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => {
+      quitting = true;
+      app.quit();
+    }, 400);
+    return 'started';
+  } catch (e) {
+    return `Update failed: ${e.message || e}`;
+  }
+});
 
 /* ---------------- start ---------------- */
 

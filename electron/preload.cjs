@@ -16,4 +16,8 @@ contextBridge.exposeInMainWorld('lavender', {
   newCode: () => ipcRenderer.invoke('sync:newCode'),
   setOpenAtLogin: (on) => ipcRenderer.invoke('app:openAtLogin', on),
   openDataFolder: () => ipcRenderer.invoke('app:openDataFolder'),
+  version: () => ipcRenderer.invoke('app:version'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: (info) => ipcRenderer.invoke('update:install', info),
+  onUpdateProgress: (cb) => listen('update:progress', cb),
 });

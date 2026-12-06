@@ -482,3 +482,15 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .status-row { display: flex; align-items: center; gap: 10px; min-height: 34px; }
 .status-row .accent { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
 .dialog b { color: var(--text); font-weight: 600; }
+
+/* ---------- updates ---------- */
+.dialog.update { max-width: 420px; }
+.release-notes {
+  max-height: 180px; overflow-y: auto; white-space: pre-wrap;
+  padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-2); font-size: 13px;
+}
+.update-progress { display: flex; flex-direction: column; gap: 8px; }
+.update-progress .bar { height: 6px; }
+.update-progress .bar span.indeterminate { animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
